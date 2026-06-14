@@ -1,0 +1,11 @@
+/backend/.idea
+*.pyc
+*.log
+backend/opengate.db
+/backend/uploads
+/backend/venv
+/ESP32CAM_OpenGate/ESP32CAM_OpenGate
+*.gdoc
+box/box frontalino anteriore.3mf
+box/box frontalino posteriore.3mf
+box/box scocca.3mf
