@@ -45,7 +45,7 @@ Connettività Dinamica
 Il dispositivo implementa WiFiManager e la libreria Preferences (NVS). Al primo avvio, l'ESP32 genera un Access Point (Captive Portal). L'utente può collegarsi tramite smartphone per inserire le credenziali della propria rete WiFi e definire l'URL esatto del backend Python, rendendo il dispositivo plug-and-play e indipendente da configurazioni cablate nel codice.
 
 4. Architettura Software (Backend Server)
-Il server è sviluppato in Python utilizzando il framework FastAPI, scelto per la sua elevata velocità e per il supporto nativo all'asincronia, ideale per gestire le richieste HTTP in arrivo dal cancello.
+Il server è sviluppato in Python utilizzando il framework FastAPI, scelto per la sua elevata velocità e per il supporto nativo all'asincronia, ideale per gestire le richieste HTTP in arrivo dal cancello. Può essere delpoyato su un server Linux o un semplice Raspberry PI 4 (minimo).
 
 Pipeline di Elaborazione
 Ingestione (API Endpoint): L'endpoint POST /api/v1/opengate/upload riceve i byte grezzi dell'immagine e i metadati (ID dispositivo, distanza).
