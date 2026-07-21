@@ -51,8 +51,9 @@ VL53L1X vl53l1;
 #include <BH1750.h>
 
 BH1750 lightMeter;
-bool hasLightSensor = false;   // Flag di presenza: parte da 'false'
-const int DARK_THRESHOLD = 50; // Soglia Lux
+bool hasLightSensor = false;    // Flag di presenza: parte da 'false'
+const int DARK_THRESHOLD = 50;  // Soglia Lux
+bool hasDisplay = false;
 
 // ========= FSM STATES =========
 enum VehicleState {
@@ -74,8 +75,11 @@ enum AuthResult {
 
 // Variabili globali per WiFiManager e Memoria
 Preferences preferences;
-String serverUrl = "http://192.168.1.119:8080/api/v1/opengate/upload";  // Valore di default
+String serverUrl = "http://192.168.68.120:8080/api/v1/opengate/upload";
 bool shouldSaveConfig = false;
+
+// VARIABILE AGGIUNTA PER LO STATO SERVER SUL DISPLAY
+String lastServerStatus = "Srv: In attesa";
 
 // Callback chiamata da WiFiManager se l'utente salva le impostazioni
 void saveConfigCallback() {
@@ -94,7 +98,7 @@ unsigned long lastWifiCheck = 0;   // Timer per controllo WiFi
 // Variabili per Tasto Reset
 unsigned long buttonPressTime = 0;
 bool buttonIsPressed = false;
-const unsigned long RESET_HOLD_TIME = 5000; // 5 secondi di pressione continua
+const unsigned long RESET_HOLD_TIME = 5000;  // 5 secondi di pressione continua
 
 // ========= HELPER: LOG =========
 void logMsg(const String &msg) {
@@ -103,19 +107,41 @@ void logMsg(const String &msg) {
   }
 }
 
-// ========= HELPER: DISPLAY =========
-void updateDisplay(String riga1, String riga2) {
+// ========= HELPER: DISPLAY AGGIORNATO (CON ICONA RSSI) =========
+void updateDisplay(String riga1, String riga2, long rssi = 1) {
+  if (!hasDisplay) return;
   display.clearDisplay();
-  display.setTextSize(1);               // Grandezza testo standard
-  display.setTextColor(SSD1306_WHITE);  // Testo bianco su sfondo nero
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
 
-  display.setCursor(0, 0);  // Inizio prima riga
+  display.setCursor(0, 0);
   display.println(riga1);
 
-  display.setCursor(0, 16);  // Inizio seconda riga (metà schermo su un 32px)
+  display.setCursor(0, 16);
   display.println(riga2);
 
-  display.display();  // Invia materialmente i pixel allo schermo
+  // Disegna l'icona del segnale WiFi in alto a destra se siamo connessi (rssi negativo)
+  if (rssi <= 0) {
+    int x = 112;  // Posizione orizzontale
+    int y = 8;    // Linea di base
+    int bars = 0;
+
+    if (rssi > -60) bars = 4;
+    else if (rssi > -70) bars = 3;
+    else if (rssi > -80) bars = 2;
+    else if (rssi > -90) bars = 1;
+
+    for (int i = 0; i < 4; i++) {
+      int h = (i + 1) * 2;
+      if (i < bars) {
+        display.fillRect(x + (i * 4), y - h, 3, h, SSD1306_WHITE);
+      } else {
+        display.drawRect(x + (i * 4), y - h, 3, h, SSD1306_WHITE);
+      }
+    }
+  }
+
+  display.display();
 }
 
 // ========= HELPER: FLASH LED =========
@@ -200,6 +226,8 @@ AuthResult sendImageAndHandleResponse(int distance, String &extraMsgOut) {
   extraMsgOut = "ERR " + String(code);
 
   if (code == 200) {
+    lastServerStatus = "Srv: OK (200)";
+
     // Analizziamo la risposta del server (es. JSON grezzo)
     bool plateFound = (resp.indexOf("\"plate_detected\":true") >= 0 || resp.indexOf("\"plate_detected\": true") >= 0);
     bool isAuth = (resp.indexOf("\"authorized\":true") >= 0 || resp.indexOf("\"authorized\": true") >= 0);
@@ -217,10 +245,119 @@ AuthResult sendImageAndHandleResponse(int distance, String &extraMsgOut) {
       extraMsgOut = "AUTH";
       logMsg("🟢 TARGA RILEVATA E ACCESSO AUTORIZZATO");
     }
+  } else {
+    lastServerStatus = "Srv: ERR(" + String(code) + ")";
   }
 
   http.end();
   return finalResult;
+}
+
+// ========= I2C DIAGNOSTICS & INIT =========
+void scanAndInitI2CDevices() {
+  logMsg("📡 Inizializzazione bus I2C...");
+  Wire.begin(SDA_PIN, SCL_PIN);
+  delay(100);
+
+  logMsg("🔍 Scansione bus I2C per rilevare i dispositivi...");
+  bool foundBH1750 = false;
+  bool foundVL53L1X = false;
+  bool foundOLED = false;
+
+  for (byte address = 1; address < 127; address++) {
+    Wire.beginTransmission(address);
+    byte error = Wire.endTransmission();
+    if (error == 0) {
+      logMsg("📍 Dispositivo I2C rilevato all'indirizzo 0x" + String(address, HEX));
+      if (address == 0x23) foundBH1750 = true;
+      else if (address == 0x29) foundVL53L1X = true;
+      else if (address == 0x3C) foundOLED = true;
+    }
+  }
+
+  if (foundOLED) {
+    if (display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+      hasDisplay = true;
+      logMsg("✅ Display OLED inizializzato");
+      display.clearDisplay();
+      display.setTextSize(1);
+      display.setTextColor(SSD1306_WHITE);
+      display.setCursor(0, 0);
+      display.println("OpenGate v5.3");
+      display.setCursor(0, 16);
+      display.println("Diagnostica I2C...");
+      display.display();
+    } else {
+      hasDisplay = false;
+      logMsg("❌ Errore OLED");
+    }
+  } else {
+    hasDisplay = false;
+  }
+
+  if (foundBH1750) {
+    if (lightMeter.begin(BH1750::CONTINUOUS_HIGH_RES_MODE)) {
+      hasLightSensor = true;
+      logMsg("✅ BH1750 funzionante");
+    } else {
+      hasLightSensor = false;
+    }
+  } else {
+    hasLightSensor = false;
+  }
+
+  if (foundVL53L1X) {
+    vl53l1.setTimeout(100);
+    if (vl53l1.init()) {
+      vl53l1.setDistanceMode(VL53L1X::Long);
+      vl53l1.setMeasurementTimingBudget(50000);
+      vl53l1.startContinuous(50);
+      activeSensor = SENSOR_VL53L1X;
+      logMsg("✅ VL53L1X funzionante");
+    } else {
+      activeSensor = SENSOR_NONE;
+    }
+  } else {
+    activeSensor = SENSOR_NONE;
+  }
+
+  if (hasDisplay) {
+    delay(1000);
+    display.clearDisplay();
+    display.setCursor(0, 0);
+    display.print("I2C: ");
+    display.print(hasDisplay ? "OLED:OK " : "OLED:NO ");
+    display.print(hasLightSensor ? "LUX:OK" : "LUX:NO");
+    display.setCursor(0, 16);
+    display.print("DIST: ");
+    display.print((activeSensor == SENSOR_VL53L1X) ? "VL53L1X:OK" : "VL53L1X:NO");
+    display.display();
+    delay(2500);
+  }
+}
+
+
+// ========= DISPLAY ACTIVE CONFIGURATION =========
+void printActiveConfiguration() {
+  logMsg("\n================ CONFIGURAZIONE ATTIVA ================");
+  logMsg("Device ID:        " + DEVICE_ID);
+  logMsg("Server URL:       " + serverUrl);
+  logMsg("WiFi SSID:        " + WiFi.SSID());
+  logMsg("WiFi IP:          " + WiFi.localIP().toString());
+  logMsg("Sensore Dist.:    " + String(activeSensor == SENSOR_VL53L1X ? "VL53L1X (Attivo)" : "Nessuno"));
+  logMsg("=======================================================\n");
+
+  if (hasDisplay) {
+    display.clearDisplay();
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(0, 0);
+    display.println("CONNESSO A:");
+    display.setCursor(0, 16);
+    display.println(WiFi.SSID());
+    display.display();
+    delay(2000);
+  }
 }
 
 // ========= SENSOR INIT =========
@@ -230,7 +367,7 @@ void initDistanceSensor() {
   // ⚠️ Questa riga mancava! Senza questa, il display e il sensore non comunicano
   Wire.begin(SDA_PIN, SCL_PIN);
 
-// --- INIZIALIZZAZIONE BH1750 ---
+  // --- INIZIALIZZAZIONE BH1750 ---
   if (lightMeter.begin(BH1750::CONTINUOUS_HIGH_RES_MODE)) {
     hasLightSensor = true;
     logMsg("☀️ Sensore di luce BH1750 trovato e attivo!");
@@ -392,7 +529,7 @@ void loop() {
   unsigned long now = millis();
   int distance = getDistance();
 
-// ==========================================
+  // ==========================================
   // CONTROLLO TASTO RESET (FACTORY RESET)
   // ==========================================
   if (digitalRead(PIN_TEST) == LOW) {
@@ -405,31 +542,31 @@ void loop() {
       // È ancora premuto, controllo se sono passati 5 secondi
       if (now - buttonPressTime >= RESET_HOLD_TIME) {
         logMsg("⚠️ RESET DI FABBRICA IN CORSO...");
-        updateDisplay("RESET WIFI", "Cancellazione..."); // Se hai l'OLED
-        flashBlink(10, 50, 50); // Avviso visivo rapido col flash
-        
+        updateDisplay("RESET WIFI", "Cancellazione...");  // Se hai l'OLED
+        flashBlink(10, 50, 50);                           // Avviso visivo rapido col flash
+
         // 1. Cancella le preferenze personalizzate (l'URL del server)
         preferences.begin("opengate", false);
         preferences.clear();
         preferences.end();
-        
+
         // 2. Cancella le reti WiFi salvate
         WiFiManager wm;
         wm.resetSettings();
-        
+
         logMsg("✅ Reset completato. Riavvio in 2 secondi...");
         delay(2000);
-        ESP.restart(); // Riavvia brutalmente la scheda
+        ESP.restart();  // Riavvia brutalmente la scheda
       }
     }
   } else {
     // Il pulsante non è premuto
     if (buttonIsPressed) {
-      buttonIsPressed = false; // Resetta lo stato se lo rilasci prima dei 5 secondi
+      buttonIsPressed = false;  // Resetta lo stato se lo rilasci prima dei 5 secondi
       logMsg("🔘 Pulsante rilasciato (Reset annullato).");
     }
   }
-  
+
   // Controllo WiFi periodico
   if (WiFi.status() != WL_CONNECTED && (now - lastWifiCheck > 30000)) {
     lastWifiCheck = now;
@@ -457,10 +594,10 @@ void loop() {
         break;
       }
 
-if (now - lastCapture > (unsigned long)MIN_INTERVAL) {
+      if (now - lastCapture > (unsigned long)MIN_INTERVAL) {
         lastCapture = now;
-        
-        bool needsFlash = true; // Comportamento di default (sicurezza)
+
+        bool needsFlash = true;  // Comportamento di default (sicurezza)
 
         // Controllo della luce SOLO se il sensore è fisicamente presente e funzionante
         if (hasLightSensor) {
@@ -470,11 +607,11 @@ if (now - lastCapture > (unsigned long)MIN_INTERVAL) {
         } else {
           logMsg("📸 Analisi... (Sensore luce assente, forzo uso del flash)");
         }
-        
+
         // Attivazione eventuale del flash
         if (needsFlash) {
-          flashOn(); 
-          delay(100); // Tempo al sensore camera per adattarsi alla luce
+          flashOn();
+          delay(100);  // Tempo al sensore camera per adattarsi alla luce
         }
 
         String extraMsg;
