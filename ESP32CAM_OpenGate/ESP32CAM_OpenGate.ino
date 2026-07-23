@@ -5,16 +5,16 @@
 #include "esp_camera.h"
 #include <VL53L1X.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_SH110X.h>
 #include <WiFiManager.h>
 #include <Preferences.h>
 
 #define SCREEN_WIDTH 128
-#define SCREEN_HEIGHT 32
+#define SCREEN_HEIGHT 64
 #define OLED_RESET -1  // Usiamo -1 perché l'OLED condivide il reset della scheda
 
 // Creiamo l'oggetto display associandolo al bus Wire (I2C)
-Adafruit_SSD1306 display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+Adafruit_SH1106G display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 #include "config.h"
 
@@ -107,41 +107,41 @@ void logMsg(const String &msg) {
   }
 }
 
-// ========= HELPER: DISPLAY AGGIORNATO (CON ICONA RSSI) =========
-void updateDisplay(String riga1, String riga2, long rssi = 1) {
-  if (!hasDisplay) return;
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
+// ========= HELPER: DISPLAY AGGIORNATO (SH1106) ========= 
+void updateDisplay(String riga1, String riga2, long rssi = 1) { 
+  if (!hasDisplay) return; 
+  display.clearDisplay(); 
+  display.setTextSize(1);               
+  // --- MODIFICA SH1106: Costante colore corretta ---
+  display.setTextColor(SH110X_WHITE);  
 
-  display.setCursor(0, 0);
+  display.setCursor(0, 0);  
   display.println(riga1);
 
-  display.setCursor(0, 16);
+  display.setCursor(0, 16);  
   display.println(riga2);
 
-  // Disegna l'icona del segnale WiFi in alto a destra se siamo connessi (rssi negativo)
   if (rssi <= 0) {
-    int x = 112;  // Posizione orizzontale
-    int y = 8;    // Linea di base
-    int bars = 0;
+      int x = 112; 
+      int y = 8;   
+      int bars = 0;
+      
+      if (rssi > -60) bars = 4;
+      else if (rssi > -70) bars = 3;
+      else if (rssi > -80) bars = 2;
+      else if (rssi > -90) bars = 1;
 
-    if (rssi > -60) bars = 4;
-    else if (rssi > -70) bars = 3;
-    else if (rssi > -80) bars = 2;
-    else if (rssi > -90) bars = 1;
-
-    for (int i = 0; i < 4; i++) {
-      int h = (i + 1) * 2;
-      if (i < bars) {
-        display.fillRect(x + (i * 4), y - h, 3, h, SSD1306_WHITE);
-      } else {
-        display.drawRect(x + (i * 4), y - h, 3, h, SSD1306_WHITE);
+      for (int i = 0; i < 4; i++) {
+          int h = (i + 1) * 2; 
+          if (i < bars) {
+              display.fillRect(x + (i * 4), y - h, 3, h, SH110X_WHITE); 
+          } else {
+              display.drawRect(x + (i * 4), y - h, 3, h, SH110X_WHITE); 
+          }
       }
-    }
   }
 
-  display.display();
+  display.display();  
 }
 
 // ========= HELPER: FLASH LED =========
@@ -276,21 +276,22 @@ void scanAndInitI2CDevices() {
   }
 
   if (foundOLED) {
-    if (display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
-      hasDisplay = true;
-      logMsg("✅ Display OLED inizializzato");
-      display.clearDisplay();
-      display.setTextSize(1);
-      display.setTextColor(SSD1306_WHITE);
-      display.setCursor(0, 0);
-      display.println("OpenGate v5.3");
-      display.setCursor(0, 16);
-      display.println("Diagnostica I2C...");
-      display.display();
-    } else {
-      hasDisplay = false;
-      logMsg("❌ Errore OLED");
-    }
+    // --- MODIFICA SH1106: Inizializzazione corretta per SH1106 ---
+    if (display.begin(0x3C, true)) { 
+      hasDisplay = true; 
+      logMsg("✅ Display OLED inizializzato"); 
+      display.clearDisplay(); 
+      display.setTextSize(1); 
+      display.setTextColor(SH110X_WHITE); 
+      display.setCursor(0, 0); 
+      display.println("OpenGate v5.3"); 
+      display.setCursor(0, 16); 
+      display.println("Diagnostica I2C..."); 
+      display.display(); 
+    } else { 
+      hasDisplay = false; 
+      logMsg("❌ Errore OLED"); 
+    } 
   } else {
     hasDisplay = false;
   }
@@ -350,7 +351,7 @@ void printActiveConfiguration() {
   if (hasDisplay) {
     display.clearDisplay();
     display.setTextSize(1);
-    display.setTextColor(SSD1306_WHITE);
+    display.setTextColor(SH110X_WHITE);
     display.setCursor(0, 0);
     display.println("CONNESSO A:");
     display.setCursor(0, 16);
@@ -509,11 +510,11 @@ void setup() {
   initDistanceSensor();
 
   // --- AVVIO DISPLAY OLED ---
-  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+  if (!display.begin(0x3C, true)) {
     logMsg("❌ Impossibile trovare il display OLED");
   } else {
     logMsg("✅ Display OLED pronto");
-    updateDisplay("OpenGate v5.3", "Avvio in corso...");
+    updateDisplay("OpenGate", "Avvio in corso...");
     delay(1000);
   }
 
