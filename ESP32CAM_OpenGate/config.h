@@ -12,11 +12,9 @@
 #define PIN_TEST     12      // Pin da ponticellare a GND per il test hardware
 
 // ========= WIFI & BACKEND =========
-// const char* WIFI_SSID     = "Google 1";
-// const char* WIFI_PASSWORD = "Clorio24";
-
+// Credenziali WiFi e URL Backend vengono configurati tramite Captive Portal (WiFiManager)
+// e salvati nella memoria NVS (Preferences).
 const String DEVICE_ID    = "ESP32CAM_GATE_01";
-// const String SERVER_URL   = "http://192.168.1.119:8080/api/v1/opengate/upload";
 
 // ========= DISTANZE E TEMPI =========
 const int DIST_THRESHOLD   = 100;   // soglia ingresso veicolo (cm)

@@ -6,13 +6,14 @@ Sistema di riconoscimento targhe e controllo accessi con YOLOv8 + EasyOCR + Fast
 ──────────────────────────────
 📂 Contenuto del pacchetto
 ──────────────────────────────
-app.py    → backend principale (FastAPI)
-database.py           → gestione database SQLite
-simula_esp32cam.py  → simulatore per test da PC
-requirements.txt      → librerie necessarie
-uploads/              → cartella immagini in ingresso
-opengate.db           → database SQLite demo
-backend.log           → log automatico persistente
+app.py               → backend principale (FastAPI)
+database.py          → gestione database SQLite
+simula_esp32_cam.py  → simulatore per test da PC
+requirements.txt     → librerie necessarie
+testimages/          → cartella immagini di test per il simulatore
+uploads/             → cartella immagini ricevute dal server
+opengate.db          → database SQLite demo
+backend.log          → log automatico persistente
 
 ──────────────────────────────
 💻 Installazione su Windows
@@ -47,12 +48,12 @@ backend.log           → log automatico persistente
 ⚡ Simulatore ESP32-CAM
 ──────────────────────────────
 Per testare il backend senza ESP32:
-1. Inserisci alcune immagini .jpg nella cartella uploads/
-2. Modifica l’indirizzo IP nel file simulate_esp32cam.py:
-   BACKEND_URL = "http://192.168.1.50:8080/ingest"
+1. Inserisci alcune immagini .jpg nella cartella testimages/
+2. Verifica o modifica l’indirizzo del server nel file simula_esp32_cam.py:
+   BACKEND_URL = "http://localhost:8080/api/v1/opengate/upload"
 3. Avvia il simulatore:
-   python simulate_esp32cam.py
-4. Le richieste POST verranno inviate al backend ogni 5 secondi.
+   python simula_esp32_cam.py
+4. Le richieste POST verranno inviate al backend ogni 15 secondi.
 
 ──────────────────────────────
 🧩 Interfacce web
