@@ -506,18 +506,10 @@ void setup() {
     runVisualHardwareTest();
   }
 
-  initDistanceSensor();
-
-  // --- AVVIO DISPLAY OLED ---
-  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
-    logMsg("❌ Impossibile trovare il display OLED");
-  } else {
-    logMsg("✅ Display OLED pronto");
-    updateDisplay("OpenGate v5.3", "Avvio in corso...");
-    delay(1000);
-  }
+  scanAndInitI2CDevices();
 
   initWiFi();
+  printActiveConfiguration();
   initCamera();
 
   currentState = STATE_IDLE;
@@ -691,7 +683,8 @@ void loop() {
     else if (currentState == STATE_TRANSIT) statoStr = "TRANSIT";
     else if (currentState == STATE_CLOSING) statoStr = "CLOSING";
 
-    updateDisplay("Stato: " + statoStr, "Dist: " + String(distance) + " cm");
+    long currentRssi = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 1;
+    updateDisplay("Stato: " + statoStr, "Dist: " + String(distance) + " cm", currentRssi);
   }
 
   delay(20);
