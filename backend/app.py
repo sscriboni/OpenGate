@@ -50,6 +50,10 @@ reader = easyocr.Reader(['en'], gpu=False)
 logger.info("Modelli YOLOv8n ed EasyOCR caricati.")
 
 # === Gestione targhe HTML ===
+@app.get("/")
+def root():
+    return RedirectResponse("/plates", status_code=303)
+
 @app.get("/plates", response_class=HTMLResponse)
 def plates_page():
     with SessionLocal() as db:
@@ -75,7 +79,7 @@ def plates_page():
       <input type='text' name='plate' placeholder='Targa' required maxlength='12'>
       <input type='time' name='start' value='00:00'>
       <input type='time' name='end' value='23:59'>
-      <button type='submit'>Aggiungi</button>
+      <button type='submit'>Aggiungi / Aggiorna</button>
     </form>
     <p><a href='/gallery'>Galleria</a> | <a href='/log'>Log accessi</a></p>
     </body></html>"""
@@ -89,9 +93,15 @@ def add_plate(plate: str = Form(...), start: str = Form(...), end: str = Form(..
             if clean_plate:
                 s_time = datetime.strptime(start, "%H:%M").time()
                 e_time = datetime.strptime(end, "%H:%M").time()
-                db.add(Plate(plate_number=clean_plate, start_time=s_time, end_time=e_time))
+                existing = db.query(Plate).filter_by(plate_number=clean_plate).first()
+                if existing:
+                    existing.start_time = s_time
+                    existing.end_time = e_time
+                    logger.info(f"Targa aggiornata: {clean_plate} ({start}-{end})")
+                else:
+                    db.add(Plate(plate_number=clean_plate, start_time=s_time, end_time=e_time))
+                    logger.info(f"Targa aggiunta: {clean_plate} ({start}-{end})")
                 db.commit()
-                logger.info(f"Targa aggiunta: {clean_plate}")
         except Exception:
             logger.exception("Errore inserimento targa")
     return RedirectResponse("/plates", status_code=303)
