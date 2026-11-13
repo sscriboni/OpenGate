@@ -197,14 +197,32 @@ void initCamera() {
 }
 
 // ========= INVIO IMMAGINE AL BACKEND =========
-AuthResult sendImageAndHandleResponse(int distance, String &extraMsgOut) {
+AuthResult sendImageAndHandleResponse(int distance, bool useFlash, String &extraMsgOut) {
   if (WiFi.status() != WL_CONNECTED) {
     logMsg("⚠️ WiFi non connesso");
     extraMsgOut = "NO WIFI";
     return RESULT_ERROR;
   }
 
+  if (useFlash) {
+    flashOn();
+    delay(150);  // Tempo al sensore camera (AEC/AGC) per adattarsi alla luce
+  }
+
+  // Scarta eventuale frame vecchio rimasto nel buffer
+  camera_fb_t *stale_fb = esp_camera_fb_get();
+  if (stale_fb) {
+    esp_camera_fb_return(stale_fb);
+  }
+
+  // Cattura il frame fresco
   camera_fb_t *fb = esp_camera_fb_get();
+
+  // Spegne subito il flash prima della trasmissione HTTP
+  if (useFlash) {
+    flashOff();
+  }
+
   if (!fb) return RESULT_ERROR;
 
   HTTPClient http;
@@ -212,8 +230,6 @@ AuthResult sendImageAndHandleResponse(int distance, String &extraMsgOut) {
 
   http.begin(url);
   http.addHeader("Content-Type", "image/jpeg");
-
-  flashBlink(1, 60, 0);  // Blink rapido scatto
 
   int code = http.POST(fb->buf, fb->len);
   String resp = http.getString();
@@ -600,19 +616,8 @@ void loop() {
           logMsg("📸 Analisi... (Sensore luce assente, forzo uso del flash)");
         }
 
-        // Attivazione eventuale del flash
-        if (needsFlash) {
-          flashOn();
-          delay(100);  // Tempo al sensore camera per adattarsi alla luce
-        }
-
         String extraMsg;
-        AuthResult result = sendImageAndHandleResponse(distance, extraMsg);
-
-        // 3. Spegniamo subito il flash se lo avevamo acceso
-        if (needsFlash) {
-          flashOff();
-        }
+        AuthResult result = sendImageAndHandleResponse(distance, needsFlash, extraMsg);
 
         if (result == RESULT_AUTHORIZED) {
           logMsg("✅ AUTORIZZATO -> Apro Cancello");
