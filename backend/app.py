@@ -4,6 +4,7 @@
 # Log persistente: backend.log
 
 import logging
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -82,11 +83,13 @@ async def plates_page():
 async def add_plate(plate: str = Form(...), start: str = Form(...), end: str = Form(...)):
     db = SessionLocal()
     try:
-        s_time = datetime.strptime(start, "%H:%M").time()
-        e_time = datetime.strptime(end, "%H:%M").time()
-        db.add(Plate(plate_number=plate.strip().upper(), start_time=s_time, end_time=e_time))
-        db.commit()
-        logger.info(f"Targa aggiunta: {plate}")
+        clean_plate = re.sub(r"[^A-Z0-9]", "", plate.upper())
+        if clean_plate:
+            s_time = datetime.strptime(start, "%H:%M").time()
+            e_time = datetime.strptime(end, "%H:%M").time()
+            db.add(Plate(plate_number=clean_plate, start_time=s_time, end_time=e_time))
+            db.commit()
+            logger.info(f"Targa aggiunta: {clean_plate}")
     except Exception:
         logger.exception("Errore inserimento targa")
     finally:
@@ -154,8 +157,13 @@ async def upload_image(request: Request, device_id: str = "UNKNOWN", distance: i
             # --- OCR SOLO SE ESISTE UN BOX ---
             ocr = reader.readtext(np.array(region))
             if ocr:
-                plate_text = "".join([t[1] for t in ocr]).replace(" ", "")
-                logger.info(f"Targa OCR rilevata: {plate_text}")
+                raw_text = "".join([t[1] for t in ocr])
+                cleaned_text = re.sub(r"[^A-Z0-9]", "", raw_text.upper())
+                if len(cleaned_text) >= 3:
+                    plate_text = cleaned_text
+                    logger.info(f"Targa OCR rilevata: {plate_text}")
+                else:
+                    logger.info(f"OCR scartato (troppo corto/rumore): '{raw_text}'")
             else:
                 logger.info("OCR non ha trovato testo utile")
         else:
@@ -194,8 +202,12 @@ async def upload_image(request: Request, device_id: str = "UNKNOWN", distance: i
             # Controllo nel Database
             plate = db.query(Plate).filter_by(plate_number=plate_text.upper()).first()
             now = datetime.now().time()
-            if plate and plate.start_time <= now <= plate.end_time:
-                allow = True
+            if plate:
+                if plate.start_time <= plate.end_time:
+                    allow = plate.start_time <= now <= plate.end_time
+                else:
+                    # Fascia oraria notturna che attraversa la mezzanotte (es. 22:00 -> 06:00)
+                    allow = now >= plate.start_time or now <= plate.end_time
 
             db.add(AccessLog(plate_number=plate_text.upper(), authorized=allow))
             db.commit()

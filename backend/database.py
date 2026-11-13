@@ -21,7 +21,7 @@ class AccessLog(Base):
     __tablename__ = "access_log"
     id = Column(Integer, primary_key=True, index=True)
     plate_number = Column(String)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=datetime.now)
     authorized = Column(Boolean)
 
 def init_db():
